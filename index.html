@@ -241,6 +241,7 @@
                 address: ''
             });
             const [receiptImage, setReceiptImage] = useState(null);
+            const [orderSummary, setOrderSummary] = useState('');
             const fileInputRef = useRef(null);
 
             // Reset step when closed
@@ -249,6 +250,26 @@
                     setTimeout(() => setStep('cart'), 300);
                 }
             }, [isOpen]);
+
+            // Generate Summary Text when entering success step
+            useEffect(() => {
+                if (step === 'success') {
+                    const itemsList = cart.map(i => `- ${i.name} x${i.qty} ($${(i.price * i.qty).toFixed(2)})`).join('\n');
+                    const summary = `
+📦 **ការកុម្ម៉ង់ថ្មី**
+👤 ឈ្មោះ: ${customerInfo.name}
+📞 ទូរស័ព្ទ: ${customerInfo.phone}
+📍 អាសយដ្ឋាន: ${customerInfo.address}
+
+🛒 **ទំនិញ:**
+${itemsList}
+
+💰 **សរុប: $${total.toFixed(2)}**
+✅ បានភ្ជាប់វិក័យបត្រ
+`.trim();
+                    setOrderSummary(summary);
+                }
+            }, [step, cart, customerInfo, total]);
 
             if (!isOpen) return null;
 
@@ -273,9 +294,19 @@
                     customer: customerInfo,
                     items: cart,
                     total: total,
-                    paymentProof: receiptImage ? "Receipt Uploaded" : "No Receipt"
+                    paymentProof: "Uploaded"
                 });
                 setStep('success');
+            };
+
+            const handleCopyOrder = () => {
+                navigator.clipboard.writeText(orderSummary).then(() => {
+                    alert('បានចម្លងព័ត៌មាន! សូម Paste នៅក្នុង Chat របស់ Bot។');
+                    onClose(); // Close app after copying
+                    if (window.Telegram && window.Telegram.WebApp) {
+                        window.Telegram.WebApp.close();
+                    }
+                });
             };
 
             // Step 1: Cart Items View
@@ -455,10 +486,22 @@
                         <i className="fas fa-check text-4xl"></i>
                     </div>
                     <h2 className="text-2xl font-bold text-gray-800 mb-2">ការបញ្ជាទិញជោគជ័យ!</h2>
-                    <p className="text-gray-500 text-center mb-8">
-                        អរគុណសម្រាប់ការបញ្ជាទិញ។ យើងខ្ញុំនឹងទាក់ទងទៅអ្នកឆាប់ៗនេះ។
+                    <p className="text-gray-500 text-center mb-4 text-sm">
+                        ទិន្នន័យត្រូវបានផ្ញើទៅកាន់ប្រព័ន្ធ។ ប្រសិនបើកម្មវិធីមិនបិទដោយស្វ័យប្រវត្តិ សូមចុចប៊ូតុងខាងក្រោមដើម្បី Copy ហើយផ្ញើក្នុង Chat ។
                     </p>
-                    <button onClick={onClose} className="w-full py-3.5 rounded-xl font-bold text-white bg-primary shadow-lg hover:bg-blue-600 transition-all">
+                    
+                    <button onClick={handleCopyOrder} className="w-full py-3.5 rounded-xl font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 transition-all mb-3 flex items-center justify-center gap-2">
+                        <i className="fas fa-copy"></i>
+                        <span>Copy ការកុម្ម៉ង់ & បិទ</span>
+                    </button>
+
+                    <button 
+                        onClick={() => {
+                             onClose();
+                             if(window.Telegram && window.Telegram.WebApp) window.Telegram.WebApp.close();
+                        }} 
+                        className="w-full py-3.5 rounded-xl font-bold text-white bg-gray-800 shadow-lg hover:bg-gray-900 transition-all"
+                    >
                         បិទផ្ទាំងនេះ
                     </button>
                 </div>
@@ -552,26 +595,31 @@
                 if (tg) {
                     tg.HapticFeedback.notificationOccurred('success');
                     
-                    // Note: sending large base64 images via sendData is limited by Telegram (~4kb).
-                    // In a real production app, upload image to a server first, then send URL.
-                    // Here we send the data structure.
+                    // Simple payload without image for sendData
                     const payload = {
                         type: 'ORDER',
                         customer: orderData.customer,
                         items: orderData.items.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
                         total: orderData.total,
-                        paymentStatus: 'Uploaded',
-                        // receipt: orderData.paymentProof // Too large to send via sendData usually
+                        paymentStatus: 'Uploaded'
                     };
 
-                    tg.sendData(JSON.stringify(payload));
+                    // Send data
+                    try {
+                        tg.sendData(JSON.stringify(payload));
+                    } catch (e) {
+                        console.error("Send Data Error", e);
+                    }
                     
-                    // Clear cart after sending
+                    // Explicitly Close App after a short delay to ensure sendData triggers
+                    // Note: If sendData works, it closes automatically. If opened via Menu, it might not.
+                    // setTimeout(() => tg.close(), 1000); 
+                    
+                    // Clear cart
                     setCart([]);
                 } else {
                     console.log("Order Data:", orderData);
                     setCart([]);
-                    // Keep modal open on success step
                 }
             };
 
