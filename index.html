@@ -77,10 +77,20 @@
             border-bottom: 1px solid rgba(0, 0, 0, 0.05);
         }
 
-        /* Category container gradient masks to show scrolling cue */
-        .category-container {
-            mask-image: linear-gradient(to right, transparent, black 10px, black 90%, transparent);
-            -webkit-mask-image: linear-gradient(to right, transparent, black 10px, black 90%, transparent);
+        /* File Input Styling */
+        .file-input-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            width: 100%;
+        }
+        .file-input-wrapper input[type=file] {
+            font-size: 100px;
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
         }
     </style>
 </head>
@@ -112,11 +122,11 @@
             { id: 8, name: "ដបទឹកក្ដៅត្រជាក់", price: 15.00, category: "food", image: "https://images.unsplash.com/photo-1602143407151-01114192003b?auto=format&fit=crop&w=500&q=80", rating: 4.3 },
             { id: 9, name: "ឡេលាបស្បែក", price: 18.00, category: "beauty", image: "https://images.unsplash.com/photo-1556228720-1957be979e2c?auto=format&fit=crop&w=500&q=80", rating: 4.7 },
             { id: 10, name: "កាហ្វេ Arabica", price: 6.50, category: "drink", image: "https://images.unsplash.com/photo-1497935586351-b67a49e012bf?auto=format&fit=crop&w=500&q=80", rating: 4.8 },
-        ]; // Added missing closing bracket here
+        ];
 
         // --- Components ---
 
-        // 1. Product Card with Staggered Animation
+        // 1. Product Card
         const ProductCard = ({ product, onAdd, index }) => {
             return (
                 <div 
@@ -152,7 +162,7 @@
             );
         };
 
-        // 2. Smooth Category Filter (Updated with Drag-to-Scroll support)
+        // 2. Category Tabs
         const CategoryTabs = ({ selected, onSelect }) => {
             const slider = useRef(null);
             const isDown = useRef(false);
@@ -173,7 +183,6 @@
 
             const handleMouseUp = () => {
                 isDown.current = false;
-                // Reset dragging status slightly after mouse up to allow click check
                 setTimeout(() => { isDragging.current = false; }, 0);
             };
 
@@ -181,18 +190,15 @@
                 if (!isDown.current) return;
                 e.preventDefault();
                 const x = e.pageX - slider.current.offsetLeft;
-                const walk = (x - startX.current) * 2; // Scroll speed multiplier
-                
-                // If moved more than 5px, consider it a drag action, not a click
+                const walk = (x - startX.current) * 2;
                 if (Math.abs(walk) > 5) {
                     isDragging.current = true;
                 }
-                
                 slider.current.scrollLeft = scrollLeft.current - walk;
             };
 
             const handleCategoryClick = (id) => {
-                if (isDragging.current) return; // Prevent selection if dragging
+                if (isDragging.current) return;
                 onSelect(id);
             };
 
@@ -220,16 +226,243 @@
                                 <span>{cat.name}</span>
                             </button>
                         ))}
-                        {/* Padding right to show last item fully */}
                         <div className="w-2 flex-shrink-0"></div>
                     </div>
                 </div>
             );
         };
 
-        // 3. Cart Drawer with backdrop blur
-        const CartDrawer = ({ isOpen, onClose, cart, updateQty, total, onCheckout }) => {
+        // 3. Checkout Flow Component (Replaces Simple CartDrawer)
+        const CheckoutDrawer = ({ isOpen, onClose, cart, updateQty, total, onConfirmOrder }) => {
+            const [step, setStep] = useState('cart'); // 'cart', 'info', 'payment', 'success'
+            const [customerInfo, setCustomerInfo] = useState({
+                name: '',
+                phone: '',
+                address: ''
+            });
+            const [receiptImage, setReceiptImage] = useState(null);
+            const fileInputRef = useRef(null);
+
+            // Reset step when closed
+            useEffect(() => {
+                if (!isOpen) {
+                    setTimeout(() => setStep('cart'), 300);
+                }
+            }, [isOpen]);
+
             if (!isOpen) return null;
+
+            const handleInfoChange = (e) => {
+                const { name, value } = e.target;
+                setCustomerInfo(prev => ({ ...prev, [name]: value }));
+            };
+
+            const handleFileChange = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onloadend = () => {
+                        setReceiptImage(reader.result);
+                    };
+                    reader.readAsDataURL(file);
+                }
+            };
+
+            const handleSubmit = () => {
+                onConfirmOrder({
+                    customer: customerInfo,
+                    items: cart,
+                    total: total,
+                    paymentProof: receiptImage ? "Receipt Uploaded" : "No Receipt"
+                });
+                setStep('success');
+            };
+
+            // Step 1: Cart Items View
+            const renderCart = () => (
+                <div className="flex-1 flex flex-col h-full">
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                        {cart.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center h-full text-gray-300 space-y-4">
+                                <div className="w-24 h-24 bg-gray-50 rounded-full flex items-center justify-center mb-2">
+                                    <i className="fas fa-shopping-basket text-4xl text-gray-200"></i>
+                                </div>
+                                <p className="text-gray-400">កន្ត្រកនៅទំនេរ</p>
+                                <button onClick={onClose} className="text-primary font-bold px-6 py-2 bg-blue-50 rounded-full hover:bg-blue-100 transition-colors">ទិញឥឡូវនេះ</button>
+                            </div>
+                        ) : (
+                            cart.map(item => (
+                                <div key={item.id} className="flex gap-4 bg-white p-3 rounded-2xl border border-gray-100 shadow-sm animate-fade-in-up">
+                                    <img src={item.image} className="w-20 h-20 object-cover rounded-xl" alt={item.name} />
+                                    <div className="flex-1 flex flex-col justify-between py-1">
+                                        <div>
+                                            <h4 className="font-semibold text-gray-800 line-clamp-1">{item.name}</h4>
+                                            <p className="text-primary font-bold">${item.price.toFixed(2)}</p>
+                                        </div>
+                                        <div className="flex items-center gap-4">
+                                            <div className="flex items-center gap-3 bg-gray-50 px-3 py-1.5 rounded-lg">
+                                                <button onClick={() => updateQty(item.id, -1)} className="text-gray-400 hover:text-red-500 w-6 h-6 flex items-center justify-center active:scale-75 transition-transform">
+                                                    <i className="fas fa-minus text-xs"></i>
+                                                </button>
+                                                <span className="text-sm font-bold w-4 text-center text-gray-700">{item.qty}</span>
+                                                <button onClick={() => updateQty(item.id, 1)} className="text-gray-400 hover:text-green-500 w-6 h-6 flex items-center justify-center active:scale-75 transition-transform">
+                                                    <i className="fas fa-plus text-xs"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+                    {cart.length > 0 && (
+                        <div className="p-5 border-t border-gray-100 bg-white pb-8 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
+                            <div className="flex justify-between items-center mb-4">
+                                <span className="text-gray-500 font-medium">សរុបទាំងអស់</span>
+                                <span className="text-2xl font-bold text-gray-900">${total.toFixed(2)}</span>
+                            </div>
+                            <button 
+                                onClick={() => setStep('info')}
+                                className="w-full bg-primary text-white py-4 rounded-2xl font-bold text-lg shadow-lg shadow-blue-200 hover:bg-blue-600 active:scale-95 transition-all flex items-center justify-center gap-2 group"
+                            >
+                                <span>ទូទាត់ប្រាក់</span>
+                                <i className="fas fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
+                            </button>
+                        </div>
+                    )}
+                </div>
+            );
+
+            // Step 2: Customer Info Form
+            const renderInfo = () => (
+                <div className="flex-1 flex flex-col p-5 animate-slide-up">
+                    <h3 className="font-bold text-lg mb-4 text-gray-800">ព័ត៌មានអតិថិជន</h3>
+                    <div className="space-y-4 flex-1">
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">ឈ្មោះ (ភាសាខ្មែរ) *</label>
+                            <div className="relative">
+                                <i className="fas fa-user absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                                <input 
+                                    type="text" name="name" 
+                                    value={customerInfo.name} onChange={handleInfoChange}
+                                    placeholder="បញ្ចូលឈ្មោះរបស់អ្នក" 
+                                    className="w-full pl-10 p-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">លេខទូរស័ព្ទ *</label>
+                            <div className="relative">
+                                <i className="fas fa-phone absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                                <input 
+                                    type="tel" name="phone" 
+                                    value={customerInfo.phone} onChange={handleInfoChange}
+                                    placeholder="012 345 678" 
+                                    className="w-full pl-10 p-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-1">អាសយដ្ឋាន *</label>
+                            <div className="relative">
+                                <i className="fas fa-map-marker-alt absolute left-3 top-3 text-gray-400"></i>
+                                <textarea 
+                                    name="address" 
+                                    value={customerInfo.address} onChange={handleInfoChange}
+                                    placeholder="ផ្ទះលេខ, ផ្លូវ, សង្កាត់, ខណ្ឌ..." 
+                                    className="w-full pl-10 p-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 outline-none transition-all h-24 resize-none"
+                                ></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div className="mt-4 flex gap-3">
+                        <button onClick={() => setStep('cart')} className="flex-1 py-3.5 rounded-xl font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors">
+                            ត្រឡប់ក្រោយ
+                        </button>
+                        <button 
+                            disabled={!customerInfo.name || !customerInfo.phone || !customerInfo.address}
+                            onClick={() => setStep('payment')} 
+                            className="flex-1 py-3.5 rounded-xl font-bold text-white bg-primary shadow-lg shadow-blue-200 hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                            បន្តទៅមុខ
+                        </button>
+                    </div>
+                </div>
+            );
+
+            // Step 3: Payment (QR Code & Upload)
+            const renderPayment = () => (
+                <div className="flex-1 flex flex-col p-5 animate-slide-up overflow-y-auto">
+                    <h3 className="font-bold text-lg mb-2 text-gray-800 text-center">ស្កេនដើម្បីទូទាត់ប្រាក់</h3>
+                    <div className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 mb-6 flex flex-col items-center">
+                        <div className="w-64 h-auto bg-gray-100 rounded-lg overflow-hidden mb-3 border border-gray-200 p-2">
+                             <img src="https://i.postimg.cc/rpn5JNrg/photo-2026-02-09-19-21-56.jpg" alt="KHQR Payment" className="w-full h-full object-contain" />
+                        </div>
+                        <p className="text-gray-500 text-sm">KHQR ទូទាត់រហ័សទាន់ចិត្ត</p>
+                        <p className="text-primary font-bold text-xl mt-1">${total.toFixed(2)}</p>
+                    </div>
+
+                    <div className="mb-6">
+                        <label className="block text-sm font-medium text-gray-700 mb-2">ភ្ជាប់វិក័យបត្របង់ប្រាក់ *</label>
+                        <div className="border-2 border-dashed border-gray-300 rounded-xl p-4 text-center hover:bg-gray-50 transition-colors relative">
+                            {receiptImage ? (
+                                <div className="relative">
+                                    <img src={receiptImage} alt="Receipt" className="max-h-40 mx-auto rounded-lg shadow-sm" />
+                                    <button 
+                                        onClick={() => { setReceiptImage(null); fileInputRef.current.value = ""; }}
+                                        className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center shadow-md"
+                                    >
+                                        <i className="fas fa-times text-xs"></i>
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="py-4 cursor-pointer" onClick={() => fileInputRef.current.click()}>
+                                    <i className="fas fa-cloud-upload-alt text-3xl text-gray-400 mb-2"></i>
+                                    <p className="text-sm text-gray-500">ចុចដើម្បីជ្រើសរើសរូបភាព</p>
+                                </div>
+                            )}
+                            <input 
+                                type="file" 
+                                ref={fileInputRef}
+                                onChange={handleFileChange}
+                                accept="image/*"
+                                className="hidden"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="mt-auto flex gap-3 pb-4">
+                         <button onClick={() => setStep('info')} className="flex-1 py-3.5 rounded-xl font-bold text-gray-600 bg-gray-100 hover:bg-gray-200 transition-colors">
+                            ត្រឡប់ក្រោយ
+                        </button>
+                        <button 
+                            disabled={!receiptImage}
+                            onClick={handleSubmit} 
+                            className="flex-[2] py-3.5 rounded-xl font-bold text-white bg-green-600 shadow-lg shadow-green-200 hover:bg-green-700 disabled:opacity-50 transition-all flex justify-center items-center gap-2"
+                        >
+                            <i className="fas fa-paper-plane"></i>
+                            <span>ផ្ញើព័ត៌មានទៅហាង</span>
+                        </button>
+                    </div>
+                </div>
+            );
+
+            // Step 4: Success Message
+            const renderSuccess = () => (
+                <div className="flex-1 flex flex-col items-center justify-center p-8 animate-fade-in-up">
+                    <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-4 text-green-600">
+                        <i className="fas fa-check text-4xl"></i>
+                    </div>
+                    <h2 className="text-2xl font-bold text-gray-800 mb-2">ការបញ្ជាទិញជោគជ័យ!</h2>
+                    <p className="text-gray-500 text-center mb-8">
+                        អរគុណសម្រាប់ការបញ្ជាទិញ។ យើងខ្ញុំនឹងទាក់ទងទៅអ្នកឆាប់ៗនេះ។
+                    </p>
+                    <button onClick={onClose} className="w-full py-3.5 rounded-xl font-bold text-white bg-primary shadow-lg hover:bg-blue-600 transition-all">
+                        បិទផ្ទាំងនេះ
+                    </button>
+                </div>
+            );
 
             return (
                 <div className="fixed inset-0 z-50 flex justify-end">
@@ -240,62 +473,24 @@
                     
                     <div className="relative w-full max-w-md bg-white h-full shadow-2xl animate-slide-up flex flex-col rounded-t-3xl md:rounded-l-3xl md:rounded-tr-none">
                         <div className="p-5 flex justify-between items-center border-b border-gray-100">
-                            <h2 className="text-xl font-bold text-gray-800">កន្ត្រកទំនិញ <span className="text-primary text-base ml-1">({cart.length})</span></h2>
+                            <div>
+                                <h2 className="text-xl font-bold text-gray-800">
+                                    {step === 'cart' && 'កន្ត្រកទំនិញ'}
+                                    {step === 'info' && 'ព័ត៌មានដឹកជញ្ជូន'}
+                                    {step === 'payment' && 'ការទូទាត់ប្រាក់'}
+                                    {step === 'success' && 'ជោគជ័យ'}
+                                </h2>
+                                {step === 'cart' && <span className="text-primary text-sm font-medium">{cart.length} មុខទំនិញ</span>}
+                            </div>
                             <button onClick={onClose} className="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center text-gray-500 hover:bg-gray-200 transition-colors">
                                 <i className="fas fa-times"></i>
                             </button>
                         </div>
 
-                        <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                            {cart.length === 0 ? (
-                                <div className="flex flex-col items-center justify-center h-full text-gray-300 space-y-4">
-                                    <div className="w-24 h-24 bg-gray-50 rounded-full flex items-center justify-center mb-2">
-                                        <i className="fas fa-shopping-basket text-4xl text-gray-200"></i>
-                                    </div>
-                                    <p className="text-gray-400">កន្ត្រកនៅទំនេរ</p>
-                                    <button onClick={onClose} className="text-primary font-bold px-6 py-2 bg-blue-50 rounded-full hover:bg-blue-100 transition-colors">ទិញឥឡូវនេះ</button>
-                                </div>
-                            ) : (
-                                cart.map(item => (
-                                    <div key={item.id} className="flex gap-4 bg-white p-3 rounded-2xl border border-gray-100 shadow-sm">
-                                        <img src={item.image} className="w-20 h-20 object-cover rounded-xl" alt={item.name} />
-                                        <div className="flex-1 flex flex-col justify-between py-1">
-                                            <div>
-                                                <h4 className="font-semibold text-gray-800 line-clamp-1">{item.name}</h4>
-                                                <p className="text-primary font-bold">${item.price.toFixed(2)}</p>
-                                            </div>
-                                            <div className="flex items-center gap-4">
-                                                <div className="flex items-center gap-3 bg-gray-50 px-3 py-1.5 rounded-lg">
-                                                    <button onClick={() => updateQty(item.id, -1)} className="text-gray-400 hover:text-red-500 w-6 h-6 flex items-center justify-center active:scale-75 transition-transform">
-                                                        <i className="fas fa-minus text-xs"></i>
-                                                    </button>
-                                                    <span className="text-sm font-bold w-4 text-center text-gray-700">{item.qty}</span>
-                                                    <button onClick={() => updateQty(item.id, 1)} className="text-gray-400 hover:text-green-500 w-6 h-6 flex items-center justify-center active:scale-75 transition-transform">
-                                                        <i className="fas fa-plus text-xs"></i>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-
-                        {cart.length > 0 && (
-                            <div className="p-5 border-t border-gray-100 bg-white pb-8 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
-                                <div className="flex justify-between items-center mb-4">
-                                    <span className="text-gray-500 font-medium">សរុបទាំងអស់</span>
-                                    <span className="text-2xl font-bold text-gray-900">${total.toFixed(2)}</span>
-                                </div>
-                                <button 
-                                    onClick={onCheckout}
-                                    className="w-full bg-primary text-white py-4 rounded-2xl font-bold text-lg shadow-lg shadow-blue-200 hover:bg-blue-600 active:scale-95 transition-all flex items-center justify-center gap-2 group"
-                                >
-                                    <span>ទូទាត់ប្រាក់</span>
-                                    <i className="fas fa-arrow-right group-hover:translate-x-1 transition-transform"></i>
-                                </button>
-                            </div>
-                        )}
+                        {step === 'cart' && renderCart()}
+                        {step === 'info' && renderInfo()}
+                        {step === 'payment' && renderPayment()}
+                        {step === 'success' && renderSuccess()}
                     </div>
                 </div>
             );
@@ -352,18 +547,31 @@
             const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
             const totalItems = cart.reduce((sum, item) => sum + item.qty, 0);
 
-            const handleCheckout = () => {
+            // Updated Checkout Handler
+            const handleConfirmOrder = (orderData) => {
                 if (tg) {
                     tg.HapticFeedback.notificationOccurred('success');
-                    const orderData = {
-                        items: cart.map(i => ({ id: i.id, qty: i.qty, name: i.name })),
-                        total: totalAmount
+                    
+                    // Note: sending large base64 images via sendData is limited by Telegram (~4kb).
+                    // In a real production app, upload image to a server first, then send URL.
+                    // Here we send the data structure.
+                    const payload = {
+                        type: 'ORDER',
+                        customer: orderData.customer,
+                        items: orderData.items.map(i => ({ name: i.name, qty: i.qty, price: i.price })),
+                        total: orderData.total,
+                        paymentStatus: 'Uploaded',
+                        // receipt: orderData.paymentProof // Too large to send via sendData usually
                     };
-                    tg.sendData(JSON.stringify(orderData)); 
-                } else {
-                    alert('Order Placed! Total: $' + totalAmount.toFixed(2));
+
+                    tg.sendData(JSON.stringify(payload));
+                    
+                    // Clear cart after sending
                     setCart([]);
-                    setIsCartOpen(false);
+                } else {
+                    console.log("Order Data:", orderData);
+                    setCart([]);
+                    // Keep modal open on success step
                 }
             };
 
@@ -466,14 +674,14 @@
                         </div>
                     )}
 
-                    {/* Cart Drawer */}
-                    <CartDrawer 
+                    {/* Updated Checkout Drawer */}
+                    <CheckoutDrawer 
                         isOpen={isCartOpen} 
                         onClose={() => setIsCartOpen(false)} 
                         cart={cart}
                         updateQty={updateQty}
                         total={totalAmount}
-                        onCheckout={handleCheckout}
+                        onConfirmOrder={handleConfirmOrder}
                     />
 
                 </div>
